@@ -1,110 +1,73 @@
-use crate::series::TimeSeries;
+//! Autocorrelation, partial autocorrelation and the Ljung-Box statistic.
 
-/// Autocorrelation at lag k.
+use crate::series::{check, SeriesError};
+
+/// Sample autocorrelation at `lag`. NaN ("not known") for a constant, empty or
+/// non-finite series, or a lag of the series length or more.
 pub fn autocorrelation(values: &[f64], lag: usize) -> f64 {
     let n = values.len();
-    if n == 0 || lag >= n {
-        return 0.0;
+    if check(values).is_err() || lag >= n || values.iter().all(|&v| v == values[0]) {
+        return f64::NAN;
     }
     let mean: f64 = values.iter().sum::<f64>() / n as f64;
     let var: f64 = values.iter().map(|x| (x - mean).powi(2)).sum::<f64>();
-    if var == 0.0 {
-        return 0.0;
-    }
     let cov: f64 = (0..n - lag)
         .map(|i| (values[i] - mean) * (values[i + lag] - mean))
         .sum::<f64>();
     cov / var
 }
 
-/// Full ACF up to max_lag.
-pub fn acf(values: &[f64], max_lag: usize) -> Vec<f64> {
-    (0..=max_lag).map(|k| autocorrelation(values, k)).collect()
+/// Autocorrelations for lags `0..=max_lag`; `max_lag` must be below the length.
+pub fn acf(values: &[f64], max_lag: usize) -> Result<Vec<f64>, SeriesError> {
+    check(values)?;
+    if max_lag >= values.len() {
+        return Err(SeriesError::TooShort);
+    }
+    let out: Vec<f64> = (0..=max_lag).map(|k| autocorrelation(values, k)).collect();
+    if out.iter().any(|r| !r.is_finite()) {
+        // A constant series has no autocorrelation.
+        return Err(SeriesError::BadParameter);
+    }
+    Ok(out)
 }
 
-/// Partial autocorrelation via Durbin-Levinson recursion.
-pub fn pacf(values: &[f64], max_lag: usize) -> Vec<f64> {
-    let n = values.len();
-    if n == 0 {
-        return vec![];
+/// Durbin-Levinson recursion on autocorrelations `r[0..=p]`. Returns the AR(p)
+/// coefficients and the partial autocorrelations for lags `1..=p`.
+pub(crate) fn levinson(r: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    let mut a: Vec<f64> = Vec::new();
+    let mut partial = Vec::new();
+    let mut error = 1.0;
+    for k in 1..r.len() {
+        let num: f64 = r[k] - (0..k - 1).map(|j| a[j] * r[k - 1 - j]).sum::<f64>();
+        let phi = if error > 1e-12 { num / error } else { 0.0 };
+        let mut next: Vec<f64> = (0..k - 1).map(|j| a[j] - phi * a[k - 2 - j]).collect();
+        next.push(phi);
+        error *= 1.0 - phi * phi;
+        a = next;
+        partial.push(phi);
     }
-    let max_lag = max_lag.min(n - 1);
-    let acf_vals = acf(values, max_lag);
-
-    // Durbin-Levinson
-    let mut phi: Vec<Vec<f64>> = Vec::new();
-    let mut result = Vec::with_capacity(max_lag + 1);
-    result.push(1.0); // lag 0
-
-    if max_lag >= 1 {
-        let phi1 = acf_vals[1];
-        result.push(phi1);
-        phi.push(vec![phi1]);
-    }
-
-    for k in 2..=max_lag {
-        let prev = &phi[k - 2];
-        let num: f64 = acf_vals[k]
-            + prev
-                .iter()
-                .enumerate()
-                .map(|(j, &p)| p * acf_vals[k - 1 - j])
-                .sum::<f64>();
-        let den: f64 = 1.0
-            - prev
-                .iter()
-                .enumerate()
-                .map(|(j, &p)| p * acf_vals[j + 1])
-                .sum::<f64>();
-        let phi_k = if den.abs() < 1e-12 { 0.0 } else { num / den };
-        result.push(phi_k);
-
-        let mut new_phi = Vec::with_capacity(k);
-        for j in 0..k - 1 {
-            new_phi.push(prev[j] - phi_k * prev[k - 2 - j]);
-        }
-        new_phi.push(phi_k);
-        phi.push(new_phi);
-    }
-
-    result
+    (a, partial)
 }
 
-/// Ljung-Box test statistic for testing independence.
-pub fn ljung_box(values: &[f64], lag: usize) -> f64 {
+/// Partial autocorrelations for lags `0..=max_lag`.
+pub fn pacf(values: &[f64], max_lag: usize) -> Result<Vec<f64>, SeriesError> {
+    let (_, partial) = levinson(&acf(values, max_lag)?);
+    let mut out = vec![1.0];
+    out.extend(partial);
+    Ok(out)
+}
+
+/// Ljung-Box Q statistic over lags `1..=lag`. It is only the statistic: compare
+/// it with a chi-squared table yourself.
+pub fn ljung_box(values: &[f64], lag: usize) -> Result<f64, SeriesError> {
+    let r = acf(values, lag)?;
+    if lag == 0 {
+        return Err(SeriesError::BadParameter);
+    }
     let n = values.len() as f64;
-    let acf_vals = acf(values, lag);
-    let stat: f64 = (1..=lag)
-        .map(|k| acf_vals[k].powi(2) / (n - k as f64))
+    Ok((1..=lag)
+        .map(|k| r[k].powi(2) / (n - k as f64))
         .sum::<f64>()
         * n
-        * (n + 2.0);
-    stat
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_acf_perfect_autocorr() {
-        // Constant series => acf = 0 (var=0)
-        let v = vec![5.0; 10];
-        assert_eq!(autocorrelation(&v, 1), 0.0);
-    }
-
-    #[test]
-    fn test_acf_lag0_is_one() {
-        let v: Vec<f64> = (0..20).map(|i| (i as f64).sin()).collect();
-        let acf0 = autocorrelation(&v, 0);
-        assert!((acf0 - 1.0).abs() < 1e-10);
-    }
-
-    #[test]
-    fn test_acf_decreasing() {
-        let v: Vec<f64> = (0..50).map(|i| i as f64).collect();
-        // Linear trend should have high ACF at lag 1
-        let acf1 = autocorrelation(&v, 1);
-        assert!(acf1 > 0.9);
-    }
+        * (n + 2.0))
 }

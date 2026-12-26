@@ -3,7 +3,7 @@
 use crate::anomaly;
 use crate::changepoint;
 use crate::decomposition;
-use crate::series::TimeSeries;
+use crate::series::{check, SeriesError, TimeSeries};
 use crate::smoothing;
 use crate::spectral;
 
@@ -39,7 +39,8 @@ pub struct TelemetryReport {
     pub anomalies: Vec<anomaly::Anomaly>,
     pub changepoints: Vec<changepoint::ChangePoint>,
     pub trend_direction: TrendDirection,
-    pub dominant_period: f64,
+    /// In samples; `None` when the series is too short or constant.
+    pub dominant_period: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,55 +61,47 @@ pub fn events_to_series(events: &[TelemetryEvent], kind: &MetricKind) -> TimeSer
 }
 
 /// Analyze telemetry events and produce a report.
-pub fn analyze_telemetry(events: &[TelemetryEvent], kind: &MetricKind) -> TelemetryReport {
-    let ts = events_to_series(events, kind);
-    if ts.is_empty() {
-        return TelemetryReport {
-            metric: kind.clone(),
-            count: 0,
-            mean: 0.0,
-            std_dev: 0.0,
-            min: 0.0,
-            max: 0.0,
-            anomalies: vec![],
-            changepoints: vec![],
-            trend_direction: TrendDirection::Flat,
-            dominant_period: 0.0,
-        };
-    }
+/// Summarise the events of one kind, in timestamp order. No such events, or a
+/// value or timestamp that is not finite, is an error.
+pub fn analyze_telemetry(
+    events: &[TelemetryEvent],
+    kind: &MetricKind,
+) -> Result<TelemetryReport, SeriesError> {
+    let mut pairs: Vec<(f64, f64)> = events
+        .iter()
+        .filter(|e| e.metric == *kind)
+        .map(|e| (e.timestamp, e.value))
+        .collect();
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (timestamps, values): (Vec<f64>, Vec<f64>) = pairs.into_iter().unzip();
+    check(&values)?;
+    check(&timestamps)?;
+    let ts = TimeSeries::from_vec(&format!("{:?}", kind), timestamps, values)?;
 
-    let anomalies = anomaly::zscore_detect(&ts.values, 2.5);
-    let changepoints = changepoint::cusum_detect(&ts.values, ts.std_dev() * 3.0);
+    let spread = if ts.len() > 1 { ts.std_dev() } else { 0.0 };
+    let anomalies = anomaly::zscore_detect(&ts.values, 2.5)?;
+    let changepoints = changepoint::cusum_detect(&ts.values, spread * 3.0)?;
 
-    // Trend direction from smoothed series
-    let smoothed = smoothing::simple_exponential_smoothing(&ts.values, 0.3);
-    let trend_dir = if smoothed.level.len() >= 2 {
-        let first = smoothed.level[smoothed.level.len() / 4];
-        let last = *smoothed.level.last().unwrap();
-        let diff = last - first;
-        let range = ts.max() - ts.min();
-        if range > 0.0 {
-            if diff / range > 0.1 {
-                TrendDirection::Up
-            } else if diff / range < -0.1 {
-                TrendDirection::Down
-            } else {
-                TrendDirection::Flat
-            }
-        } else {
-            TrendDirection::Flat
-        }
+    let level = smoothing::simple_exponential_smoothing(&ts.values, 0.3)?.level;
+    let range = ts.max() - ts.min();
+    let change = (level[level.len() - 1] - level[level.len() / 4]) / range;
+    let trend_direction = if change > 0.1 {
+        TrendDirection::Up
+    } else if change < -0.1 {
+        TrendDirection::Down
     } else {
         TrendDirection::Flat
     };
 
     let dominant_period = if ts.len() > 4 {
-        1.0 / spectral::dominant_frequency(&ts.values).max(1e-10)
+        spectral::dominant_frequency(&ts.values)
+            .ok()
+            .map(|f| 1.0 / f)
     } else {
-        0.0
+        None
     };
 
-    TelemetryReport {
+    Ok(TelemetryReport {
         metric: kind.clone(),
         count: ts.len(),
         mean: ts.mean(),
@@ -117,26 +110,27 @@ pub fn analyze_telemetry(events: &[TelemetryEvent], kind: &MetricKind) -> Teleme
         max: ts.max(),
         anomalies,
         changepoints,
-        trend_direction: trend_dir,
+        trend_direction,
         dominant_period,
-    }
+    })
 }
 
-/// Detect response time degradation: increases in response times.
-pub fn detect_degradation(ts: &TimeSeries, window: usize) -> Vec<(usize, f64)> {
-    if ts.len() < window * 2 {
-        return vec![];
+/// Points where the moving average over `window` rose more than 20% in one step.
+pub fn detect_degradation(
+    ts: &TimeSeries,
+    window: usize,
+) -> Result<Vec<(usize, f64)>, SeriesError> {
+    if window == 0 {
+        return Err(SeriesError::BadParameter);
     }
-    let smooth = decomposition::moving_average(&ts.values, window);
-    let mut degradations = Vec::new();
-    for i in window..ts.len() - 1 {
-        if !smooth[i].is_nan() && !smooth[i - 1].is_nan() {
-            let increase = smooth[i] - smooth[i - 1];
-            let baseline = smooth[i - 1].abs().max(1e-6);
-            if increase / baseline > 0.2 {
-                degradations.push((i, increase / baseline));
-            }
-        }
+    if window > ts.len() / 2 {
+        return Err(SeriesError::TooShort);
     }
-    degradations
+    let smooth = decomposition::moving_average(&ts.values, window)?;
+    Ok((1..ts.len())
+        .filter_map(|i| {
+            let increase = (smooth[i] - smooth[i - 1]) / smooth[i - 1].abs().max(1e-6);
+            (increase > 0.2).then_some((i, increase))
+        })
+        .collect())
 }

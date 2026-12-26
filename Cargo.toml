@@ -1,12 +1,12 @@
 [package]
 name = "rusty-series"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 repository = "https://github.com/SuperInstance/rusty-series"
-description = "Comprehensive time-series analysis in Rust — decomposition, ARIMA, anomaly detection, spectral analysis"
+description = "Time-series tools: decomposition, AR/ARMA/ARIMA, smoothing, change points, anomalies, DFT periodogram"
+exclude = ["AGENT.md", "memory/", ".github/"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-nalgebra = "0.33"
 rand = "0.8"

@@ -8,4 +8,4 @@ pub mod smoothing;
 pub mod spectral;
 pub mod telemetry;
 
-pub use series::TimeSeries;
+pub use series::{SeriesError, TimeSeries};
