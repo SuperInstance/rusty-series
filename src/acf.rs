@@ -3,10 +3,14 @@ use crate::series::TimeSeries;
 /// Autocorrelation at lag k.
 pub fn autocorrelation(values: &[f64], lag: usize) -> f64 {
     let n = values.len();
-    if n == 0 || lag >= n { return 0.0; }
+    if n == 0 || lag >= n {
+        return 0.0;
+    }
     let mean: f64 = values.iter().sum::<f64>() / n as f64;
     let var: f64 = values.iter().map(|x| (x - mean).powi(2)).sum::<f64>();
-    if var == 0.0 { return 0.0; }
+    if var == 0.0 {
+        return 0.0;
+    }
     let cov: f64 = (0..n - lag)
         .map(|i| (values[i] - mean) * (values[i + lag] - mean))
         .sum::<f64>();
@@ -21,7 +25,9 @@ pub fn acf(values: &[f64], max_lag: usize) -> Vec<f64> {
 /// Partial autocorrelation via Durbin-Levinson recursion.
 pub fn pacf(values: &[f64], max_lag: usize) -> Vec<f64> {
     let n = values.len();
-    if n == 0 { return vec![]; }
+    if n == 0 {
+        return vec![];
+    }
     let max_lag = max_lag.min(n - 1);
     let acf_vals = acf(values, max_lag);
 
@@ -38,12 +44,18 @@ pub fn pacf(values: &[f64], max_lag: usize) -> Vec<f64> {
 
     for k in 2..=max_lag {
         let prev = &phi[k - 2];
-        let num: f64 = acf_vals[k] + prev.iter().enumerate()
-            .map(|(j, &p)| p * acf_vals[k - 1 - j])
-            .sum::<f64>();
-        let den: f64 = 1.0 - prev.iter().enumerate()
-            .map(|(j, &p)| p * acf_vals[j + 1])
-            .sum::<f64>();
+        let num: f64 = acf_vals[k]
+            + prev
+                .iter()
+                .enumerate()
+                .map(|(j, &p)| p * acf_vals[k - 1 - j])
+                .sum::<f64>();
+        let den: f64 = 1.0
+            - prev
+                .iter()
+                .enumerate()
+                .map(|(j, &p)| p * acf_vals[j + 1])
+                .sum::<f64>();
         let phi_k = if den.abs() < 1e-12 { 0.0 } else { num / den };
         result.push(phi_k);
 
@@ -64,7 +76,9 @@ pub fn ljung_box(values: &[f64], lag: usize) -> f64 {
     let acf_vals = acf(values, lag);
     let stat: f64 = (1..=lag)
         .map(|k| acf_vals[k].powi(2) / (n - k as f64))
-        .sum::<f64>() * n * (n + 2.0);
+        .sum::<f64>()
+        * n
+        * (n + 2.0);
     stat
 }
 

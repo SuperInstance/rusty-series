@@ -1,14 +1,14 @@
 #[cfg(test)]
 mod tests {
-    use rusty_series::*;
-    use rusty_series::decomposition::*;
     use rusty_series::acf::*;
-    use rusty_series::arima::*;
-    use rusty_series::smoothing::*;
-    use rusty_series::changepoint::*;
     use rusty_series::anomaly::*;
+    use rusty_series::arima::*;
+    use rusty_series::changepoint::*;
+    use rusty_series::decomposition::*;
+    use rusty_series::smoothing::*;
     use rusty_series::spectral::*;
     use rusty_series::telemetry::*;
+    use rusty_series::*;
 
     // ─── TimeSeries Basics ───
 
@@ -96,7 +96,11 @@ mod tests {
 
     #[test]
     fn test_ts_resample() {
-        let ts = TimeSeries::from_vec("test", vec![0.0, 1.0, 2.0, 3.0], vec![10.0, 20.0, 30.0, 40.0]);
+        let ts = TimeSeries::from_vec(
+            "test",
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![10.0, 20.0, 30.0, 40.0],
+        );
         let resampled = ts.resample_mean(2.0);
         assert!(resampled.len() >= 1);
     }
@@ -115,11 +119,13 @@ mod tests {
     fn test_decompose_additive() {
         // y = trend + seasonal + noise, period=4
         let n = 40;
-        let values: Vec<f64> = (0..n).map(|i| {
-            let trend = i as f64 * 0.5;
-            let seasonal = if i % 4 < 2 { 2.0 } else { -2.0 };
-            trend + seasonal
-        }).collect();
+        let values: Vec<f64> = (0..n)
+            .map(|i| {
+                let trend = i as f64 * 0.5;
+                let seasonal = if i % 4 < 2 { 2.0 } else { -2.0 };
+                trend + seasonal
+            })
+            .collect();
         let ts = TimeSeries::from_values("test", values);
         let decomp = decompose(&ts, 4);
         assert_eq!(decomp.seasonal.len(), n);
@@ -132,11 +138,13 @@ mod tests {
     #[test]
     fn test_decompose_multiplicative() {
         let n = 48;
-        let values: Vec<f64> = (0..n).map(|i| {
-            let trend = 10.0 + i as f64 * 0.2;
-            let seasonal = if i % 12 < 6 { 1.2 } else { 0.8 };
-            trend * seasonal
-        }).collect();
+        let values: Vec<f64> = (0..n)
+            .map(|i| {
+                let trend = 10.0 + i as f64 * 0.2;
+                let seasonal = if i % 12 < 6 { 1.2 } else { 0.8 };
+                trend * seasonal
+            })
+            .collect();
         let ts = TimeSeries::from_values("test", values);
         let decomp = decompose_multiplicative(&ts, 12);
         assert_eq!(decomp.seasonal.len(), n);
@@ -153,9 +161,9 @@ mod tests {
 
     #[test]
     fn test_extract_seasonal() {
-        let values: Vec<f64> = (0..24).map(|i| {
-            (i as f64 * 2.0 * std::f64::consts::PI / 12.0).sin()
-        }).collect();
+        let values: Vec<f64> = (0..24)
+            .map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 12.0).sin())
+            .collect();
         let ts = TimeSeries::from_values("test", values);
         let seasonal = extract_seasonal(&ts, 12);
         assert_eq!(seasonal.len(), 24);
@@ -173,7 +181,9 @@ mod tests {
     #[test]
     fn test_acf_periodic() {
         // Sine wave should have negative ACF at half-period
-        let v: Vec<f64> = (0..100).map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 20.0).sin()).collect();
+        let v: Vec<f64> = (0..100)
+            .map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 20.0).sin())
+            .collect();
         let acf_vals = acf(&v, 30);
         // At lag ~10 (half period), ACF should be negative
         assert!(acf_vals[10] < 0.0);
@@ -236,8 +246,11 @@ mod tests {
 
     #[test]
     fn test_arima_fit() {
-        let ts = TimeSeries::from_values("test",
-            (0..80).map(|i| i as f64 + (i as f64 * 0.1).sin() * 3.0).collect()
+        let ts = TimeSeries::from_values(
+            "test",
+            (0..80)
+                .map(|i| i as f64 + (i as f64 * 0.1).sin() * 3.0)
+                .collect(),
         );
         let model = fit_arima(&ts, 1, 1, 1);
         assert_eq!(model.d, 1);
@@ -291,11 +304,13 @@ mod tests {
     fn test_holt_winters() {
         // Seasonal data: period 4, trend up
         let n = 48;
-        let v: Vec<f64> = (0..n).map(|i| {
-            let trend = i as f64 * 0.3;
-            let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 4.0).sin() * 3.0;
-            trend + seasonal
-        }).collect();
+        let v: Vec<f64> = (0..n)
+            .map(|i| {
+                let trend = i as f64 * 0.3;
+                let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 4.0).sin() * 3.0;
+                trend + seasonal
+            })
+            .collect();
         let result = holt_winters(&v, 4, 0.3, 0.1, 0.3);
         assert_eq!(result.fitted.len(), n);
         assert_eq!(result.seasonal.len(), n);
@@ -304,11 +319,13 @@ mod tests {
     #[test]
     fn test_holt_winters_forecast() {
         let n = 48;
-        let v: Vec<f64> = (0..n).map(|i| {
-            let trend = i as f64 * 0.3;
-            let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 4.0).sin() * 3.0;
-            trend + seasonal
-        }).collect();
+        let v: Vec<f64> = (0..n)
+            .map(|i| {
+                let trend = i as f64 * 0.3;
+                let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 4.0).sin() * 3.0;
+                trend + seasonal
+            })
+            .collect();
         let result = holt_winters(&v, 4, 0.3, 0.1, 0.3);
         let fc = result.forecast(8, Some(4));
         assert_eq!(fc.len(), 8);
@@ -337,7 +354,9 @@ mod tests {
     #[test]
     fn test_cusum_step_change() {
         let mut v = vec![0.0; 50];
-        for i in 50..100 { v.push(5.0); }
+        for i in 50..100 {
+            v.push(5.0);
+        }
         let cps = cusum_detect(&v, 3.0);
         assert!(!cps.is_empty());
         // Should detect near index 50
@@ -439,7 +458,9 @@ mod tests {
 
     #[test]
     fn test_periodogram() {
-        let v: Vec<f64> = (0..128).map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 16.0).sin()).collect();
+        let v: Vec<f64> = (0..128)
+            .map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 16.0).sin())
+            .collect();
         let result = periodogram(&v);
         assert!(!result.frequencies.is_empty());
         assert!(!result.periodogram.is_empty());
@@ -448,7 +469,9 @@ mod tests {
     #[test]
     fn test_dominant_frequency_sine() {
         // Sine wave with period 20 => frequency 1/20 = 0.05
-        let v: Vec<f64> = (0..200).map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 20.0).sin()).collect();
+        let v: Vec<f64> = (0..200)
+            .map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 20.0).sin())
+            .collect();
         let freq = dominant_frequency(&v);
         // Should be close to 0.05
         assert!((freq - 0.05).abs() < 0.02);
@@ -456,20 +479,24 @@ mod tests {
 
     #[test]
     fn test_top_frequencies() {
-        let v: Vec<f64> = (0..256).map(|i| {
-            (i as f64 * 2.0 * std::f64::consts::PI / 32.0).sin()
-            + 0.5 * (i as f64 * 2.0 * std::f64::consts::PI / 8.0).sin()
-        }).collect();
+        let v: Vec<f64> = (0..256)
+            .map(|i| {
+                (i as f64 * 2.0 * std::f64::consts::PI / 32.0).sin()
+                    + 0.5 * (i as f64 * 2.0 * std::f64::consts::PI / 8.0).sin()
+            })
+            .collect();
         let top = top_frequencies(&v, 2);
         assert_eq!(top.len(), 2);
         // Should include freqs near 1/32 and 1/8
         let freqs: Vec<f64> = top.iter().map(|(f, _)| *f).collect();
-        assert!(freqs.iter().any(|f| (*f - 1.0/32.0).abs() < 0.02));
+        assert!(freqs.iter().any(|f| (*f - 1.0 / 32.0).abs() < 0.02));
     }
 
     #[test]
     fn test_band_power() {
-        let v: Vec<f64> = (0..128).map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 16.0).sin()).collect();
+        let v: Vec<f64> = (0..128)
+            .map(|i| (i as f64 * 2.0 * std::f64::consts::PI / 16.0).sin())
+            .collect();
         let power = band_power(&v, 0.0, 0.2);
         assert!(power > 0.0);
     }
@@ -479,9 +506,24 @@ mod tests {
     #[test]
     fn test_events_to_series() {
         let events = vec![
-            TelemetryEvent { timestamp: 0.0, metric: MetricKind::ResponseTime, value: 100.0, labels: vec![] },
-            TelemetryEvent { timestamp: 1.0, metric: MetricKind::ResponseTime, value: 200.0, labels: vec![] },
-            TelemetryEvent { timestamp: 0.5, metric: MetricKind::ErrorRate, value: 0.1, labels: vec![] },
+            TelemetryEvent {
+                timestamp: 0.0,
+                metric: MetricKind::ResponseTime,
+                value: 100.0,
+                labels: vec![],
+            },
+            TelemetryEvent {
+                timestamp: 1.0,
+                metric: MetricKind::ResponseTime,
+                value: 200.0,
+                labels: vec![],
+            },
+            TelemetryEvent {
+                timestamp: 0.5,
+                metric: MetricKind::ErrorRate,
+                value: 0.1,
+                labels: vec![],
+            },
         ];
         let ts = events_to_series(&events, &MetricKind::ResponseTime);
         assert_eq!(ts.len(), 2);
@@ -509,7 +551,10 @@ mod tests {
         assert_eq!(report.count, 51);
         assert!(report.mean > 0.0);
         // Should detect trend
-        assert!(report.trend_direction == TrendDirection::Up || report.trend_direction == TrendDirection::Flat);
+        assert!(
+            report.trend_direction == TrendDirection::Up
+                || report.trend_direction == TrendDirection::Flat
+        );
     }
 
     #[test]
@@ -533,11 +578,13 @@ mod tests {
     fn test_full_pipeline() {
         // Generate data: trend + seasonality + noise + outlier
         let n = 120;
-        let values: Vec<f64> = (0..n).map(|i| {
-            let trend = i as f64 * 0.5;
-            let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 12.0).sin() * 5.0;
-            trend + seasonal
-        }).collect();
+        let values: Vec<f64> = (0..n)
+            .map(|i| {
+                let trend = i as f64 * 0.5;
+                let seasonal = (i as f64 * 2.0 * std::f64::consts::PI / 12.0).sin() * 5.0;
+                trend + seasonal
+            })
+            .collect();
         let ts = TimeSeries::from_values("pipeline_test", values);
 
         // Decompose

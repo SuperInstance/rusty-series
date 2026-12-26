@@ -12,7 +12,10 @@ pub struct SpectralResult {
 pub fn periodogram(values: &[f64]) -> SpectralResult {
     let n = values.len();
     if n == 0 {
-        return SpectralResult { frequencies: vec![], periodogram: vec![] };
+        return SpectralResult {
+            frequencies: vec![],
+            periodogram: vec![],
+        };
     }
 
     let mut freqs = Vec::new();
@@ -36,13 +39,18 @@ pub fn periodogram(values: &[f64]) -> SpectralResult {
         powers.push(power);
     }
 
-    SpectralResult { frequencies: freqs, periodogram: powers }
+    SpectralResult {
+        frequencies: freqs,
+        periodogram: powers,
+    }
 }
 
 /// Find the dominant frequency (peak in periodogram, excluding DC).
 pub fn dominant_frequency(values: &[f64]) -> f64 {
     let result = periodogram(values);
-    if result.periodogram.len() < 2 { return 0.0; }
+    if result.periodogram.len() < 2 {
+        return 0.0;
+    }
 
     // Skip DC component (index 0)
     let mut best_idx = 1;
@@ -60,9 +68,14 @@ pub fn dominant_frequency(values: &[f64]) -> f64 {
 pub fn top_frequencies(values: &[f64], k: usize) -> Vec<(f64, f64)> {
     let result = periodogram(values);
     let mut indexed: Vec<(usize, f64)> = result.periodogram[1..]
-        .iter().enumerate().map(|(i, &p)| (i + 1, p)).collect();
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| (i + 1, p))
+        .collect();
     indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
-    indexed.into_iter().take(k)
+    indexed
+        .into_iter()
+        .take(k)
         .map(|(i, p)| (result.frequencies[i], p))
         .collect()
 }
@@ -70,7 +83,10 @@ pub fn top_frequencies(values: &[f64], k: usize) -> Vec<(f64, f64)> {
 /// Power in a frequency band [f_low, f_high].
 pub fn band_power(values: &[f64], f_low: f64, f_high: f64) -> f64 {
     let result = periodogram(values);
-    result.frequencies.iter().zip(&result.periodogram)
+    result
+        .frequencies
+        .iter()
+        .zip(&result.periodogram)
         .filter(|(f, _)| **f >= f_low && **f <= f_high)
         .map(|(_, p)| *p)
         .sum()

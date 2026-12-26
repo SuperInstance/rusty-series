@@ -11,7 +11,9 @@ pub struct Decomposition {
 
 /// Moving average of width `w` (centred if odd, asymmetric if even).
 pub fn moving_average(values: &[f64], w: usize) -> Vec<f64> {
-    if w == 0 || values.is_empty() { return vec![]; }
+    if w == 0 || values.is_empty() {
+        return vec![];
+    }
     let n = values.len();
     let half = w / 2;
     let mut result = vec![f64::NAN; n];
@@ -33,7 +35,13 @@ pub fn decompose(ts: &TimeSeries, period: usize) -> Decomposition {
 
     // 2. Detrend
     let detrended: Vec<f64> = (0..n)
-        .map(|i| if trend[i].is_nan() { f64::NAN } else { ts.values[i] - trend[i] })
+        .map(|i| {
+            if trend[i].is_nan() {
+                f64::NAN
+            } else {
+                ts.values[i] - trend[i]
+            }
+        })
         .collect();
 
     // 3. Seasonal: average detrended value per season position
@@ -65,7 +73,12 @@ pub fn decompose(ts: &TimeSeries, period: usize) -> Decomposition {
         })
         .collect();
 
-    Decomposition { trend, seasonal, residual, period }
+    Decomposition {
+        trend,
+        seasonal,
+        residual,
+        period,
+    }
 }
 
 /// Multiplicative decomposition: y = trend × seasonal × residual
@@ -74,7 +87,13 @@ pub fn decompose_multiplicative(ts: &TimeSeries, period: usize) -> Decomposition
     let trend = moving_average(&ts.values, period);
 
     let detrended: Vec<f64> = (0..n)
-        .map(|i| if trend[i].is_nan() || trend[i] == 0.0 { f64::NAN } else { ts.values[i] / trend[i] })
+        .map(|i| {
+            if trend[i].is_nan() || trend[i] == 0.0 {
+                f64::NAN
+            } else {
+                ts.values[i] / trend[i]
+            }
+        })
         .collect();
 
     let mut seasonal_sums = vec![0.0; period];
@@ -89,7 +108,11 @@ pub fn decompose_multiplicative(ts: &TimeSeries, period: usize) -> Decomposition
     let seasonal: Vec<f64> = (0..n)
         .map(|i| {
             let s = i % period;
-            if seasonal_counts[s] > 0 { seasonal_sums[s] / seasonal_counts[s] as f64 } else { 1.0 }
+            if seasonal_counts[s] > 0 {
+                seasonal_sums[s] / seasonal_counts[s] as f64
+            } else {
+                1.0
+            }
         })
         .collect();
 
@@ -97,11 +120,20 @@ pub fn decompose_multiplicative(ts: &TimeSeries, period: usize) -> Decomposition
         .map(|i| {
             let t = if trend[i].is_nan() { 1.0 } else { trend[i] };
             let s = seasonal[i];
-            if s == 0.0 { 0.0 } else { ts.values[i] / (t * s) }
+            if s == 0.0 {
+                0.0
+            } else {
+                ts.values[i] / (t * s)
+            }
         })
         .collect();
 
-    Decomposition { trend, seasonal, residual, period }
+    Decomposition {
+        trend,
+        seasonal,
+        residual,
+        period,
+    }
 }
 
 /// Extract trend component only using moving average.

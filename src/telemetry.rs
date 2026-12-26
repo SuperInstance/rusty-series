@@ -1,9 +1,9 @@
 //! Telemetry analysis: monitoring system metrics over time.
 
-use crate::series::TimeSeries;
-use crate::decomposition;
 use crate::anomaly;
 use crate::changepoint;
+use crate::decomposition;
+use crate::series::TimeSeries;
 use crate::smoothing;
 use crate::spectral;
 
@@ -65,9 +65,13 @@ pub fn analyze_telemetry(events: &[TelemetryEvent], kind: &MetricKind) -> Teleme
     if ts.is_empty() {
         return TelemetryReport {
             metric: kind.clone(),
-            count: 0, mean: 0.0, std_dev: 0.0,
-            min: 0.0, max: 0.0,
-            anomalies: vec![], changepoints: vec![],
+            count: 0,
+            mean: 0.0,
+            std_dev: 0.0,
+            min: 0.0,
+            max: 0.0,
+            anomalies: vec![],
+            changepoints: vec![],
             trend_direction: TrendDirection::Flat,
             dominant_period: 0.0,
         };
@@ -84,15 +88,25 @@ pub fn analyze_telemetry(events: &[TelemetryEvent], kind: &MetricKind) -> Teleme
         let diff = last - first;
         let range = ts.max() - ts.min();
         if range > 0.0 {
-            if diff / range > 0.1 { TrendDirection::Up }
-            else if diff / range < -0.1 { TrendDirection::Down }
-            else { TrendDirection::Flat }
-        } else { TrendDirection::Flat }
-    } else { TrendDirection::Flat };
+            if diff / range > 0.1 {
+                TrendDirection::Up
+            } else if diff / range < -0.1 {
+                TrendDirection::Down
+            } else {
+                TrendDirection::Flat
+            }
+        } else {
+            TrendDirection::Flat
+        }
+    } else {
+        TrendDirection::Flat
+    };
 
     let dominant_period = if ts.len() > 4 {
         1.0 / spectral::dominant_frequency(&ts.values).max(1e-10)
-    } else { 0.0 };
+    } else {
+        0.0
+    };
 
     TelemetryReport {
         metric: kind.clone(),
@@ -110,7 +124,9 @@ pub fn analyze_telemetry(events: &[TelemetryEvent], kind: &MetricKind) -> Teleme
 
 /// Detect response time degradation: increases in response times.
 pub fn detect_degradation(ts: &TimeSeries, window: usize) -> Vec<(usize, f64)> {
-    if ts.len() < window * 2 { return vec![]; }
+    if ts.len() < window * 2 {
+        return vec![];
+    }
     let smooth = decomposition::moving_average(&ts.values, window);
     let mut degradations = Vec::new();
     for i in window..ts.len() - 1 {

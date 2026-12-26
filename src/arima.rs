@@ -1,5 +1,5 @@
-use crate::series::TimeSeries;
 use crate::acf::autocorrelation;
+use crate::series::TimeSeries;
 
 /// ARIMA(p, d, q) model.
 #[derive(Debug, Clone)]
@@ -12,7 +12,7 @@ pub struct ArimaModel {
     pub resid_variance: f64,
     pub fitted_values: Vec<f64>,
     pub residuals: Vec<f64>,
-    last_values: Vec<f64>,  // for forecasting
+    last_values: Vec<f64>, // for forecasting
     last_resids: Vec<f64>,
 }
 
@@ -20,7 +20,9 @@ pub struct ArimaModel {
 fn difference(values: &[f64], d: usize) -> Vec<f64> {
     let mut v = values.to_vec();
     for _ in 0..d {
-        if v.len() < 2 { return vec![]; }
+        if v.len() < 2 {
+            return vec![];
+        }
         v = v.windows(2).map(|w| w[1] - w[0]).collect();
     }
     v
@@ -28,7 +30,9 @@ fn difference(values: &[f64], d: usize) -> Vec<f64> {
 
 /// Undifference (integrate) forecasts.
 fn undifference(forecasts: &[f64], last_orig: &[f64], d: usize) -> Vec<f64> {
-    if d == 0 { return forecasts.to_vec(); }
+    if d == 0 {
+        return forecasts.to_vec();
+    }
     // Simple: cumsum from last values
     let mut result = Vec::with_capacity(forecasts.len());
     let mut prev = last_orig[last_orig.len() - 1];
@@ -49,7 +53,9 @@ fn undifference(forecasts: &[f64], last_orig: &[f64], d: usize) -> Vec<f64> {
 
 /// Fit AR coefficients via Yule-Walker equations using Levinson-Durbin.
 fn fit_ar_yule_walker(values: &[f64], p: usize) -> Vec<f64> {
-    if p == 0 { return vec![]; }
+    if p == 0 {
+        return vec![];
+    }
     let n = values.len();
     let gamma: Vec<f64> = (0..=p).map(|k| autocorrelation(values, k)).collect();
 
@@ -59,9 +65,12 @@ fn fit_ar_yule_walker(values: &[f64], p: usize) -> Vec<f64> {
 
     for k in 2..=p {
         let gamma_k = gamma[k];
-        let num: f64 = gamma_k + a.iter().rev().enumerate()
-            .map(|(j, &aj)| aj * gamma[j + 1])
-            .sum::<f64>();
+        let num: f64 = gamma_k
+            + a.iter()
+                .rev()
+                .enumerate()
+                .map(|(j, &aj)| aj * gamma[j + 1])
+                .sum::<f64>();
         let phi_k = num / sigma2;
         let mut new_a = a.clone();
         for j in 0..k - 1 {
@@ -96,23 +105,32 @@ pub fn fit_ar(values: &[f64], p: usize) -> ArimaModel {
 
     let resid_var = if residuals.len() > p {
         residuals[p..].iter().map(|r| r.powi(2)).sum::<f64>() / (n - p) as f64
-    } else { 0.0 };
+    } else {
+        0.0
+    };
 
     // Fix fitted values
-    let fitted: Vec<f64> = (0..n).map(|i| {
-        if i < p { values[i] } else {
-            let mut pred = mean;
-            for j in 0..p {
-                pred += ar_coeffs[j] * (values[i - 1 - j] - mean);
+    let fitted: Vec<f64> = (0..n)
+        .map(|i| {
+            if i < p {
+                values[i]
+            } else {
+                let mut pred = mean;
+                for j in 0..p {
+                    pred += ar_coeffs[j] * (values[i - 1 - j] - mean);
+                }
+                pred
             }
-            pred
-        }
-    }).collect();
+        })
+        .collect();
     let residuals: Vec<f64> = values.iter().zip(&fitted).map(|(v, f)| v - f).collect();
 
     ArimaModel {
-        p, d: 0, q: 0,
-        ar_coeffs, ma_coeffs: vec![],
+        p,
+        d: 0,
+        q: 0,
+        ar_coeffs,
+        ma_coeffs: vec![],
         resid_variance: resid_var,
         fitted_values: fitted.clone(),
         residuals: residuals.clone(),
@@ -127,28 +145,40 @@ pub fn fit_arma(values: &[f64], p: usize, q: usize) -> ArimaModel {
     let mean: f64 = values.iter().sum::<f64>() / n as f64;
 
     // Start with AR from Yule-Walker
-    let ar_coeffs = if p > 0 { fit_ar_yule_walker(values, p) } else { vec![] };
+    let ar_coeffs = if p > 0 {
+        fit_ar_yule_walker(values, p)
+    } else {
+        vec![]
+    };
 
     // Estimate MA coefficients from residuals
-    let ar_fitted: Vec<f64> = (0..n).map(|i| {
-        if i < p { mean } else {
-            let mut pred = mean;
-            for j in 0..p {
-                pred += ar_coeffs[j] * (values[i - 1 - j] - mean);
+    let ar_fitted: Vec<f64> = (0..n)
+        .map(|i| {
+            if i < p {
+                mean
+            } else {
+                let mut pred = mean;
+                for j in 0..p {
+                    pred += ar_coeffs[j] * (values[i - 1 - j] - mean);
+                }
+                pred
             }
-            pred
-        }
-    }).collect();
+        })
+        .collect();
     let ar_resids: Vec<f64> = values.iter().zip(&ar_fitted).map(|(v, f)| v - f).collect();
 
     // Fit MA on residuals via method of moments
     let ma_coeffs = if q > 0 {
-        (1..=q).map(|k| {
-            let acf_val = autocorrelation(&ar_resids, k);
-            // Simplified MA coefficient estimation
-            acf_val
-        }).collect()
-    } else { vec![] };
+        (1..=q)
+            .map(|k| {
+                let acf_val = autocorrelation(&ar_resids, k);
+                // Simplified MA coefficient estimation
+                acf_val
+            })
+            .collect()
+    } else {
+        vec![]
+    };
 
     // Compute final fitted and residuals
     let mut fitted = vec![mean; n];
@@ -157,7 +187,9 @@ pub fn fit_arma(values: &[f64], p: usize, q: usize) -> ArimaModel {
     for i in (p.max(q))..n {
         let mut pred = mean;
         for j in 0..p {
-            if i > j { pred += ar_coeffs[j] * (values[i - 1 - j] - mean); }
+            if i > j {
+                pred += ar_coeffs[j] * (values[i - 1 - j] - mean);
+            }
         }
         for j in 0..q.min(i) {
             pred += ma_coeffs[j] * residuals[i - 1 - j];
@@ -172,12 +204,15 @@ pub fn fit_arma(values: &[f64], p: usize, q: usize) -> ArimaModel {
         residuals[i] = 0.0;
     }
 
-    let resid_var = residuals[p.max(q)..].iter().map(|r| r.powi(2)).sum::<f64>()
-        / (n - p.max(q)).max(1) as f64;
+    let resid_var =
+        residuals[p.max(q)..].iter().map(|r| r.powi(2)).sum::<f64>() / (n - p.max(q)).max(1) as f64;
 
     ArimaModel {
-        p, d: 0, q,
-        ar_coeffs, ma_coeffs,
+        p,
+        d: 0,
+        q,
+        ar_coeffs,
+        ma_coeffs,
         resid_variance: resid_var,
         fitted_values: fitted.clone(),
         residuals: residuals.clone(),
@@ -191,13 +226,23 @@ pub fn fit_arima(ts: &TimeSeries, p: usize, d: usize, q: usize) -> ArimaModel {
     let diffed = difference(&ts.values, d);
     if diffed.is_empty() {
         return ArimaModel {
-            p, d, q,
-            ar_coeffs: vec![], ma_coeffs: vec![],
-            resid_variance: 0.0, fitted_values: vec![], residuals: vec![],
-            last_values: vec![], last_resids: vec![],
+            p,
+            d,
+            q,
+            ar_coeffs: vec![],
+            ma_coeffs: vec![],
+            resid_variance: 0.0,
+            fitted_values: vec![],
+            residuals: vec![],
+            last_values: vec![],
+            last_resids: vec![],
         };
     }
-    let mut model = if q > 0 { fit_arma(&diffed, p, q) } else { fit_ar(&diffed, p) };
+    let mut model = if q > 0 {
+        fit_arma(&diffed, p, q)
+    } else {
+        fit_ar(&diffed, p)
+    };
     model.d = d;
     // Adjust last_values to original scale for forecasting
     model.last_values = ts.values.clone();
@@ -211,7 +256,11 @@ impl ArimaModel {
         let mut extended = self.last_values.clone();
         let mut resids = self.last_resids.clone();
         let n = extended.len();
-        let mean = if n > 0 { extended.iter().sum::<f64>() / n as f64 } else { 0.0 };
+        let mean = if n > 0 {
+            extended.iter().sum::<f64>() / n as f64
+        } else {
+            0.0
+        };
 
         for _ in 0..h {
             let mut pred = mean;
@@ -247,23 +296,37 @@ impl ArimaModel {
     /// Mean Absolute Error of fitted values vs actual.
     pub fn mae(&self, actual: &[f64]) -> f64 {
         let n = actual.len().min(self.fitted_values.len());
-        if n == 0 { return 0.0; }
+        if n == 0 {
+            return 0.0;
+        }
         let start = self.p.max(self.q);
-        if start >= n { return 0.0; }
-        actual[start..n].iter().zip(&self.fitted_values[start..n])
+        if start >= n {
+            return 0.0;
+        }
+        actual[start..n]
+            .iter()
+            .zip(&self.fitted_values[start..n])
             .map(|(a, f)| (a - f).abs())
-            .sum::<f64>() / (n - start) as f64
+            .sum::<f64>()
+            / (n - start) as f64
     }
 
     /// Root Mean Squared Error.
     pub fn rmse(&self, actual: &[f64]) -> f64 {
         let n = actual.len().min(self.fitted_values.len());
-        if n == 0 { return 0.0; }
+        if n == 0 {
+            return 0.0;
+        }
         let start = self.p.max(self.q);
-        if start >= n { return 0.0; }
-        let mse: f64 = actual[start..n].iter().zip(&self.fitted_values[start..n])
+        if start >= n {
+            return 0.0;
+        }
+        let mse: f64 = actual[start..n]
+            .iter()
+            .zip(&self.fitted_values[start..n])
             .map(|(a, f)| (a - f).powi(2))
-            .sum::<f64>() / (n - start) as f64;
+            .sum::<f64>()
+            / (n - start) as f64;
         mse.sqrt()
     }
 }
