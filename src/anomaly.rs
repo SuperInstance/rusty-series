@@ -191,6 +191,8 @@ impl IsolationTree {
 }
 
 /// Expected path length in a tree over `n` points (Liu, Ting and Zhou, 2008).
+// The stable standard library has no name for the Euler-Mascheroni constant.
+#[allow(clippy::approx_constant)]
 fn average_path_length(n: usize) -> f64 {
     match n {
         0 | 1 => 0.0,
