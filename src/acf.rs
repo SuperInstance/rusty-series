@@ -71,3 +71,30 @@ pub fn ljung_box(values: &[f64], lag: usize) -> Result<f64, SeriesError> {
         * n
         * (n + 2.0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_acf_perfect_autocorr() {
+        // A constant series has no autocorrelation: "not known", not zero.
+        let v = vec![5.0; 10];
+        assert!(autocorrelation(&v, 1).is_nan());
+    }
+
+    #[test]
+    fn test_acf_lag0_is_one() {
+        let v: Vec<f64> = (0..20).map(|i| (i as f64).sin()).collect();
+        let acf0 = autocorrelation(&v, 0);
+        assert!((acf0 - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn test_acf_decreasing() {
+        let v: Vec<f64> = (0..50).map(|i| i as f64).collect();
+        // Linear trend should have high ACF at lag 1
+        let acf1 = autocorrelation(&v, 1);
+        assert!(acf1 > 0.9);
+    }
+}
