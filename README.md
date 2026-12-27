@@ -127,6 +127,11 @@ cargo test
 
 Tests cover every module, check the main algorithms against independent calculations, and run an end-to-end pipeline.
 
+## Links
+
+- API docs: https://docs.rs/rusty-series
+- crates.io: https://crates.io/crates/rusty-series
+
 ## License
 
 MIT
