@@ -5,6 +5,11 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/rusty-series"
 description = "Time-series tools: decomposition, AR/ARMA/ARIMA, smoothing, change points, anomalies, DFT periodogram"
+homepage = "https://github.com/SuperInstance/rusty-series"
+documentation = "https://docs.rs/rusty-series"
+readme = "README.md"
+keywords = ["time-series", "arima", "forecasting", "smoothing", "anomaly"]
+categories = ["mathematics", "science", "algorithms"]
 exclude = ["AGENT.md", "memory/", ".github/"]
 
 [dependencies]
